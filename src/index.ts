@@ -1,20 +1,45 @@
-import { Hono } from "hono";
-import { HttpTelegramService } from "./services/telegram";
-import { SendMessageRequest } from "./schemas/telegram";
 import { zValidator } from "@hono/zod-validator";
+import { Hono } from "hono";
+import type { Bindings, TelegramFactory } from "./bindings";
+import { SendMessageRequest } from "./schemas/telegram";
+import { HttpTelegramService } from "./services/telegram";
 
-const app = new Hono();
+export type AppOptions = {
+  telegramFactory?: TelegramFactory;
+};
 
-app.get("/", (c) => {
-  return c.text("Hello Hono!");
-});
+const defaultTelegramFactory: TelegramFactory = (botToken) =>
+  new HttpTelegramService(botToken);
 
-app.post("/api/contact", zValidator("json", SendMessageRequest), async (c) => {
-  const telegram = new HttpTelegramService(c.env.TELEGRAM_BOT_TOKEN);
+export const createApp = ({
+  telegramFactory = defaultTelegramFactory,
+}: AppOptions = {}) => {
+  const app = new Hono<Bindings>();
 
-  await telegram.sendMessage({ chatId: "...", text: "..." });
+  // Register the factory once; all downstream routes read it from hono's c.var.
+  app.use("*", async (c, next) => {
+    c.set("telegramFactory", telegramFactory);
+    await next();
+  });
 
-  return c.json({ ok: true });
-});
+  app.post(
+    "/api/contact",
+    zValidator("json", SendMessageRequest),
+    async (c) => {
+      const { chatId, text } = c.req.valid("json");
 
-export default app;
+      await c.var
+        .telegramFactory(c.env.TELEGRAM_WEBHOOK_BOT_TOKEN)
+        .sendMessage({
+          chatId,
+          text,
+        });
+
+      return c.json({ ok: true });
+    },
+  );
+
+  return app;
+};
+
+export default createApp();
