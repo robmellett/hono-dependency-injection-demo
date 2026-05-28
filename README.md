@@ -1,3 +1,12 @@
+## Demo Application
+
+You can read the full blog post here
+
+- [https://robmellett.com/blog/hono-dependency-injection/](https://robmellett.com/blog/hono-dependency-injection/)
+
+
+## Setup
+
 ```txt
 npm install
 npm run dev
